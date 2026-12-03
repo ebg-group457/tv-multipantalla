@@ -2,6 +2,7 @@ package co.ebg.cuadrantes;
 
 import android.app.Activity;
 import android.content.Context;
+import android.content.Intent;
 import android.content.SharedPreferences;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
@@ -10,7 +11,6 @@ import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
-import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -40,9 +40,9 @@ import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 
 /**
- * Cuadrantes: cuatro vistas web en un plano 2x2 para Android TV.
- * Índices 0..3 en orden de lectura; se rotulan como cuadrantes del plano cartesiano:
- * 0 = II (arriba izq), 1 = I (arriba der), 2 = III (abajo izq), 3 = IV (abajo der).
+ * Cuadrantes 2: de 2 a 4 vistas en la pantalla del televisor (Android TV / Google TV).
+ * Con 4 cuadros se rotulan como el plano cartesiano: 0 = II (arriba izq), 1 = I (arriba der), 2 = III (abajo izq), 3 = IV (abajo der).
+ * Con 2 y 3 se rotulan 1, 2, 3.
  */
 public class MainActivity extends Activity {
 
@@ -53,37 +53,38 @@ public class MainActivity extends Activity {
     static final int VERDE = 0xFF3DDC97;
     static final int TINTA = 0xFF111317;
 
-    static final int NAV = 0, INTERACT = 1, MENU = 2;
+    static final int NAV = 0, INTERACT = 1, MENU = 2, INICIO = 3;
 
     final Handler h = new Handler(Looper.getMainLooper());
     FrameLayout raiz;
     final FrameLayout[] caja = new FrameLayout[4];
     final WebView[] web = new WebView[4];
+    final OnnView[] onn = new OnnView[4];
     final View[] marco = new View[4];
     final TextView[] rotulo = new TextView[4];
     final TextView[] parlante = new TextView[4];
     final Q[] q = new Q[4];
-    WebView menu;
+    final boolean[] cargado = new boolean[4];
+    final boolean[] respaldo = new boolean[4];
+    WebView menu, inicio;
     PunteroView puntero;
     TextView ayuda;
     Typeface fuente, fuenteBold;
     String plantillaPlayer;
 
-    int modo = NAV;
+    int modo = INICIO;
     int sel = 0;
-    int diseno = 4;          // 1, 2 o 4
-    int disenoPrevio = 4;
+    int cantidad = 4;          // cuántos cuadros se ven: 2, 3 o 4
+    boolean ampliado = false;  // un solo cuadro a pantalla completa
+    boolean configurado = false;
     boolean audioFijo = false;
     int audioIdx = 0;
-    float px = 0, py = 0;     // puntero en coords de la raíz
-    long okDown = -1;
-    boolean okLargoDisparado = false;
-    long audioDesde = 0;
+    float px = 0, py = 0;
     long ultimoAtras = 0;
-    final boolean[] respaldo = new boolean[4];
+    long audioDesde = 0;
 
     static class Q {
-        String tipo = "web";   // web | yt | asset
+        String tipo = "web";   // web | yt | asset | onn
         String valor = "";
         String titulo = "";
         int zoom = 100;
@@ -103,6 +104,7 @@ public class MainActivity extends Activity {
         static Q nuevo(String tipo, String valor, String titulo) {
             Q x = new Q(); x.tipo = tipo; x.valor = valor; x.titulo = titulo; return x;
         }
+        boolean esOnn() { return "onn".equals(tipo); }
     }
 
     // ------------------------------------------------------------------ ciclo de vida
@@ -131,7 +133,7 @@ public class MainActivity extends Activity {
 
         ayuda = new TextView(this);
         ayuda.setTypeface(fuente);
-        ayuda.setTextSize(15);
+        ayuda.setTextSize(17);
         ayuda.setTextColor(0xFFF3EEE4);
         ayuda.setPadding(dp(18), dp(9), dp(18), dp(10));
         GradientDrawable fa = new GradientDrawable();
@@ -140,19 +142,28 @@ public class MainActivity extends Activity {
         FrameLayout.LayoutParams lpA = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
         lpA.bottomMargin = dp(22);
         raiz.addView(ayuda, lpA);
+        ayuda.setVisibility(View.GONE);
 
         menu = new WebView(this);
-        configurarMenu();
+        configurarOverlay(menu, new PuenteMenu(), "App", "file:///android_asset/menu.html");
         menu.setVisibility(View.GONE);
         raiz.addView(menu, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+        inicio = new WebView(this);
+        configurarOverlay(inicio, new PuenteInicio(), "App", "file:///android_asset/inicio.html");
+        inicio.setBackgroundColor(TINTA);
+        raiz.addView(inicio, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
         raiz.addOnLayoutChangeListener((v, l, t, r, bt, ol, ot, or, ob) -> {
             if (r - l != or - ol || bt - t != ob - ot) aplicarDiseno();
         });
 
-        for (int i = 0; i < 4; i++) cargar(i);
-        h.post(() -> { aplicarDiseno(); refrescarFoco(); });
-        mostrarAyuda("Flechas: elegir cuadro  ·  OK: usarlo  ·  Mantén OK: cambiar lo que se ve", 7000);
+        h.post(() -> {
+            aplicarDiseno();
+            modo = INICIO;
+            inicio.requestFocus();
+            inicio.postDelayed(() -> inicio.evaluateJavascript("ui.abrir(" + cantidad + "," + configurado + ")", null), 400);
+        });
         h.postDelayed(silenciador, 1200);
     }
 
@@ -165,8 +176,9 @@ public class MainActivity extends Activity {
 
     @Override protected void onResume() {
         super.onResume();
-        for (WebView w : web) if (w != null) w.onResume();
+        for (int i = 0; i < 4; i++) if (web[i] != null && cargado[i] && esVisible(i)) web[i].onResume();
         if (web[0] != null) web[0].resumeTimers();
+        // Si al volver de otra app el cuadro quedó «en uso» sobre las apps del Onn, lo dejamos listo para seguir eligiendo.
         h.postDelayed(this::aplicarAudio, 600);
     }
 
@@ -179,13 +191,17 @@ public class MainActivity extends Activity {
         configurarWeb(w, i);
         c.addView(w, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
+        OnnView ov = new OnnView(this, fuente);
+        ov.setVisibility(View.GONE);
+        c.addView(ov, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
         View m = new View(this);
         m.setVisibility(View.INVISIBLE);
         c.addView(m, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
         TextView r = new TextView(this);
         r.setTypeface(fuente);
-        r.setTextSize(15);
+        r.setTextSize(17);
         r.setTextColor(0xFF111317);
         r.setSingleLine(true);
         r.setPadding(dp(12), dp(5), dp(14), dp(6));
@@ -194,7 +210,7 @@ public class MainActivity extends Activity {
 
         TextView p = new TextView(this);
         p.setText("🔊");
-        p.setTextSize(15);
+        p.setTextSize(17);
         p.setPadding(dp(9), dp(4), dp(9), dp(5));
         GradientDrawable fp = new GradientDrawable();
         fp.setColor(0xCC111317); fp.setCornerRadius(dp(14));
@@ -203,7 +219,7 @@ public class MainActivity extends Activity {
         lp.topMargin = dp(10); lp.rightMargin = dp(10);
         c.addView(p, lp);
 
-        caja[i] = c; web[i] = w; marco[i] = m; rotulo[i] = r; parlante[i] = p;
+        caja[i] = c; web[i] = w; onn[i] = ov; marco[i] = m; rotulo[i] = r; parlante[i] = p;
         raiz.addView(c);
     }
 
@@ -234,7 +250,6 @@ public class MainActivity extends Activity {
                 if (esq == null) return true;
                 if (esq.equals("http") || esq.equals("https") || esq.equals("file") || esq.equals("about") || esq.equals("data") || esq.equals("blob")) return false;
                 if (esq.equals("intent") || esq.equals("vnd.youtube") || esq.equals("youtube")) {
-                    // Enlaces que intentan abrir la app nativa: los mantenemos dentro del cuadro.
                     String u = r.getUrl().toString();
                     int k = u.indexOf("v=");
                     if (u.contains("youtube") && k > 0) {
@@ -246,15 +261,12 @@ public class MainActivity extends Activity {
                 return true;
             }
             @Override public void doUpdateVisitedHistory(WebView v, String url, boolean recarga) {
-                // YouTube móvil cambia de página sin recargar: guardamos la dirección igual.
                 if ("web".equals(q[i].tipo) && url != null && url.startsWith("http") && !respaldo[i]) q[i].valor = url;
             }
             @Override public void onPageFinished(WebView v, String url) {
                 if (i == audioIdx) audioDesde = SystemClock.uptimeMillis();
                 ponerAudio(i, i == audioIdx);
-                if ("web".equals(q[i].tipo) && url != null && url.startsWith("http") && !respaldo[i]) {
-                    q[i].valor = url;
-                }
+                if ("web".equals(q[i].tipo) && url != null && url.startsWith("http") && !respaldo[i]) q[i].valor = url;
             }
         });
         w.setWebChromeClient(new WebChromeClient() {
@@ -262,36 +274,45 @@ public class MainActivity extends Activity {
                 return Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888);
             }
             @Override public void onShowCustomView(View view, CustomViewCallback cb) {
-                // La pantalla completa del reproductor se reemplaza por la nuestra (diseño 1).
                 cb.onCustomViewHidden();
-                h.post(() -> { sel = i; if (diseno != 1) { disenoPrevio = diseno; diseno = 1; } aplicarDiseno(); refrescarFoco(); });
+                h.post(() -> { sel = i; ampliado = true; aplicarDiseno(); refrescarFoco(); });
             }
         });
     }
 
-    void configurarMenu() {
-        WebSettings s = menu.getSettings();
+    void configurarOverlay(WebView v, Object puente, String nombre, String url) {
+        WebSettings s = v.getSettings();
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);
         s.setAllowFileAccess(true);
-        menu.setBackgroundColor(Color.TRANSPARENT);
-        menu.setFocusable(true);
-        menu.setFocusableInTouchMode(true);
-        menu.addJavascriptInterface(new PuenteMenu(), "App");
-        menu.setWebViewClient(new WebViewClient());
-        menu.loadUrl("file:///android_asset/menu.html");
+        v.setBackgroundColor(Color.TRANSPARENT);
+        v.setFocusable(true);
+        v.setFocusableInTouchMode(true);
+        v.addJavascriptInterface(puente, nombre);
+        v.setWebViewClient(new WebViewClient());
+        v.loadUrl(url);
     }
 
     // ------------------------------------------------------------------ contenido
 
     void cargar(int i) {
         respaldo[i] = false;
+        cargado[i] = true;
         Q x = q[i];
         WebView w = web[i];
+        if (x.esOnn()) {
+            w.loadUrl("about:blank");
+            w.setVisibility(View.GONE);
+            onn[i].setVisibility(View.VISIBLE);
+            onn[i].reconstruir();
+            actualizarRotulo(i);
+            return;
+        }
+        onn[i].setVisibility(View.GONE);
+        w.setVisibility(View.VISIBLE);
         w.getSettings().setTextZoom(x.zoom);
         if ("yt".equals(x.tipo)) {
             if (x.valor.startsWith("live:")) {
-                // Busca el video que el canal está transmitiendo ahora; si no lo encuentra, usa live_stream?channel=.
                 final String canal = x.valor.substring(5);
                 final String valorPedido = x.valor;
                 w.loadDataWithBaseURL(BASE_YT, "<body style='background:#111317'></body>", "text/html", "utf-8", null);
@@ -311,6 +332,12 @@ public class MainActivity extends Activity {
             w.loadUrl(x.valor);
         }
         actualizarRotulo(i);
+    }
+
+    void descargar(int i) {
+        if (!cargado[i]) return;
+        cargado[i] = false;
+        web[i].loadUrl("about:blank");
     }
 
     void cargarPlayer(int i, String vid, String canal) {
@@ -357,41 +384,78 @@ public class MainActivity extends Activity {
         web[i].loadUrl(u);
     }
 
-    // ------------------------------------------------------------------ diseño
+    // ------------------------------------------------------------------ cuántos cuadros y dónde
 
-    void aplicarDiseno() {
+    String etiqueta(int i) { return cantidad == 4 ? ROMANO[i] : String.valueOf(i + 1); }
+    String palabra() { return cantidad == 4 ? "Cuadrante" : "Cuadro"; }
+
+    /** Rectángulo {izq, arriba, ancho, alto} del cuadro i según cuántos hay. */
+    int[] rect(int i) {
         int W = raiz.getWidth(), H = raiz.getHeight();
-        if (W == 0) return;
         int g = dp(3);
         int hw = (W - g) / 2, hh = (H - g) / 2;
+        if (ampliado) return new int[]{0, 0, W, H};
+        if (cantidad == 2) return new int[]{i == 0 ? 0 : W - hw, 0, hw, H};
+        if (cantidad == 3) {
+            if (i == 0) return new int[]{0, 0, hw, H};
+            return new int[]{W - hw, i == 1 ? 0 : H - hh, hw, hh};
+        }
+        return new int[]{(i % 2 == 0) ? 0 : W - hw, (i < 2) ? 0 : H - hh, hw, hh};
+    }
+
+    boolean visibleEnPantalla(int i) { return i < cantidad && (!ampliado || i == sel); }
+
+    void aplicarDiseno() {
+        int W = raiz.getWidth();
+        if (W == 0) return;
+        if (sel >= cantidad) sel = 0;
         for (int i = 0; i < 4; i++) {
-            FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(0, 0);
-            boolean ver;
-            if (diseno == 4) {
-                ver = true;
-                lp.width = hw; lp.height = hh;
-                lp.leftMargin = (i % 2 == 0) ? 0 : W - hw;
-                lp.topMargin = (i < 2) ? 0 : H - hh;
-            } else if (diseno == 2) {
-                int fila = sel / 2;
-                ver = (i / 2 == fila);
-                lp.width = hw; lp.height = H;
-                lp.leftMargin = (i % 2 == 0) ? 0 : W - hw;
-            } else {
-                ver = (i == sel);
-                lp.width = W; lp.height = H;
-            }
+            boolean ver = visibleEnPantalla(i);
+            int[] r = rect(i);
+            FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(r[2], r[3]);
+            lp.leftMargin = r[0]; lp.topMargin = r[1];
             caja[i].setLayoutParams(lp);
             caja[i].setVisibility(ver ? View.VISIBLE : View.INVISIBLE);
-            if (ver) web[i].onResume(); else web[i].onPause();
+            if (i >= cantidad) descargar(i);
+            else if (!cargado[i] && modo != INICIO) cargar(i);
+            if (ver && cargado[i]) web[i].onResume(); else web[i].onPause();
         }
-        if (!audioFijo) audioIdx = sel;
+        if (!audioFijo || audioIdx >= cantidad) audioIdx = sel;
         if (!esVisible(audioIdx)) audioIdx = sel;
         aplicarAudio();
         guardarEstado();
     }
 
     boolean esVisible(int i) { return caja[i].getVisibility() == View.VISIBLE; }
+
+    /** Siempre debe haber un cuadro con «Apps del Onn» entre los que se ven. */
+    void asegurarOnn() {
+        for (int i = 0; i < cantidad; i++) if (q[i].esOnn()) return;
+        for (int j = cantidad; j < 4; j++) {
+            if (q[j].esOnn()) { // estaba escondido: lo intercambiamos con el cuadro 2 (o el 1 si solo hay uno)
+                int t = Math.min(1, cantidad - 1);
+                Q a = q[t]; q[t] = q[j]; q[j] = a;
+                cargado[t] = false; cargado[j] = false;
+                return;
+            }
+        }
+        int t = Math.min(1, cantidad - 1);
+        q[t] = Q.nuevo("onn", "onn", "Apps del Onn");
+        cargado[t] = false;
+    }
+
+    int contarOnnVisibles() { int n = 0; for (int i = 0; i < cantidad; i++) if (q[i].esOnn()) n++; return n; }
+
+    void ponerCantidad(int n) {
+        cantidad = (n == 2 || n == 3) ? n : 4;
+        ampliado = false;
+        configurado = true;
+        asegurarOnn();
+        if (sel >= cantidad) sel = 0;
+        for (int i = 0; i < cantidad; i++) if (!cargado[i] && modo != INICIO) cargar(i);
+        aplicarDiseno();
+        guardarEstado();
+    }
 
     void refrescarFoco() {
         for (int i = 0; i < 4; i++) {
@@ -400,28 +464,27 @@ public class MainActivity extends Activity {
             d.setColor(Color.TRANSPARENT);
             d.setStroke(dp(modo == INTERACT ? 4 : 5), modo == INTERACT ? VERDE : AMBAR);
             marco[i].setBackground(d);
-            marco[i].setVisibility(s && !(diseno == 1 && modo == INTERACT) ? View.VISIBLE : View.INVISIBLE);
+            marco[i].setVisibility(s && modo != INICIO && !(ampliado && modo == INTERACT) ? View.VISIBLE : View.INVISIBLE);
             actualizarRotulo(i);
         }
         mostrarParlantes();
-        // las demás vistas no deben robar teclas
-        for (int i = 0; i < 4; i++) web[i].setFocusable(modo == INTERACT && i == sel);
+        for (int i = 0; i < 4; i++) web[i].setFocusable(modo == INTERACT && i == sel && !q[i].esOnn());
     }
 
     void actualizarRotulo(int i) {
         TextView r = rotulo[i];
         if (r == null) return;
-        String t = ROMANO[i] + "  ·  " + (q[i].titulo.isEmpty() ? q[i].valor : q[i].titulo);
-        if (modo == INTERACT && i == sel) t += "   ·  usando";
+        String t = etiqueta(i) + "  ·  " + (q[i].titulo.isEmpty() ? q[i].valor : q[i].titulo);
+        if (modo == INTERACT && i == sel) t += "  ·  usando  ·  Atrás: salir";
+        else if (modo == NAV && i == sel) t += "   ▾  OK: cambiar";
         r.setText(t);
         GradientDrawable d = new GradientDrawable();
         d.setColor(modo == INTERACT && i == sel ? VERDE : AMBAR);
         d.setCornerRadii(new float[]{0, 0, 0, 0, dp(8), dp(8), 0, 0});
         r.setBackground(d);
-        r.setVisibility(i == sel && modo != MENU ? View.VISIBLE : View.GONE);
+        r.setVisibility(i == sel && modo != MENU && modo != INICIO ? View.VISIBLE : View.GONE);
         r.setAlpha(1f);
         r.animate().cancel();
-        if (i == sel) r.animate().alpha(0f).setStartDelay(3500).setDuration(600).start();
     }
 
     // ------------------------------------------------------------------ audio
@@ -438,7 +501,7 @@ public class MainActivity extends Activity {
             TextView p = parlante[i];
             if (p == null) continue;
             p.animate().cancel();
-            boolean ver = i == audioIdx && diseno != 1;
+            boolean ver = i == audioIdx && !ampliado && modo != INICIO && !q[i].esOnn();
             p.setVisibility(ver ? View.VISIBLE : View.GONE);
             if (ver) { p.setAlpha(1f); p.animate().alpha(0f).setStartDelay(4000).setDuration(600).start(); }
         }
@@ -452,16 +515,13 @@ public class MainActivity extends Activity {
             "d.querySelectorAll('iframe').forEach(function(x){try{f(x.contentDocument)}catch(e){}})}catch(e){}}f(document);})";
 
     void ponerAudio(int i, boolean suena) {
-        if (web[i] == null) return;
+        if (web[i] == null || !cargado[i]) return;
         web[i].evaluateJavascript(JS_AUDIO + "(" + (!suena) + ")", null);
     }
 
-    // Vuelve a silenciar cada segundo los cuadros que no suenan (videos que aparecen después, anuncios, etc.).
     final Runnable silenciador = new Runnable() {
         @Override public void run() {
             for (int i = 0; i < 4; i++) if (i != audioIdx) ponerAudio(i, false);
-            // Durante unos segundos tras cargar o cambiar el sonido, insiste en que el cuadro elegido suene
-            // (YouTube móvil arranca en silencio por su cuenta).
             if (SystemClock.uptimeMillis() - audioDesde < 20000) ponerAudio(audioIdx, true);
             h.postDelayed(this, 1000);
         }
@@ -475,28 +535,30 @@ public class MainActivity extends Activity {
         boolean down = e.getAction() == KeyEvent.ACTION_DOWN;
         if (DEPURAR) android.util.Log.d("Cuadrantes", "tecla " + KeyEvent.keyCodeToString(k) + (down ? " abajo" : " arriba") + " rep=" + e.getRepeatCount() + " modo=" + modo);
 
-        if (modo == MENU) {
-            if (k == KeyEvent.KEYCODE_BACK || k == KeyEvent.KEYCODE_MENU) {
-                if (down && e.getRepeatCount() == 0) menu.evaluateJavascript("ui.atras()", null);
+        if (modo == MENU || modo == INICIO) {
+            if (k == KeyEvent.KEYCODE_BACK || (modo == MENU && k == KeyEvent.KEYCODE_MENU)) {
+                if (down && e.getRepeatCount() == 0) (modo == MENU ? menu : inicio).evaluateJavascript("ui.atras()", null);
                 return true;
             }
             return super.dispatchKeyEvent(e);
         }
 
-        boolean esOk = k == KeyEvent.KEYCODE_DPAD_CENTER || k == KeyEvent.KEYCODE_ENTER || k == KeyEvent.KEYCODE_NUMPAD_ENTER || k == KeyEvent.KEYCODE_BUTTON_A;
+        boolean esOk = k == KeyEvent.KEYCODE_DPAD_CENTER || k == KeyEvent.KEYCODE_ENTER || k == KeyEvent.KEYCODE_NUMPAD_ENTER
+                || k == KeyEvent.KEYCODE_BUTTON_A || k == KeyEvent.KEYCODE_BUTTON_SELECT;
         if (esOk) {
-            if (down) {
-                if (e.getRepeatCount() == 0) { okDown = SystemClock.uptimeMillis(); okLargoDisparado = false; }
-                else if (!okLargoDisparado && (e.isLongPress() || SystemClock.uptimeMillis() - okDown > 650)) { okLargoDisparado = true; abrirMenu(); }
-            } else {
-                if (!okLargoDisparado && okDown > 0) okCorto();
-                okDown = -1;
-            }
+            // OK corto, sin mantener nada: en un cuadro «sin usar» abre el menú; en uno «en uso» toca.
+            if (down && e.getRepeatCount() == 0) okCorto();
             return true;
         }
 
-        if (k == KeyEvent.KEYCODE_MENU || k == KeyEvent.KEYCODE_INFO || k == KeyEvent.KEYCODE_GUIDE || k == KeyEvent.KEYCODE_SETTINGS || k == KeyEvent.KEYCODE_PROG_RED) {
-            if (down && e.getRepeatCount() == 0) abrirMenu();
+        // Teclas que abren el menú del cuadro elegido (las que tenga el control; ninguna exige mantener).
+        if (k == KeyEvent.KEYCODE_MENU || k == KeyEvent.KEYCODE_INFO || k == KeyEvent.KEYCODE_GUIDE || k == KeyEvent.KEYCODE_SETTINGS
+                || k == KeyEvent.KEYCODE_PROG_RED || k == KeyEvent.KEYCODE_PROG_GREEN || k == KeyEvent.KEYCODE_PROG_YELLOW || k == KeyEvent.KEYCODE_PROG_BLUE
+                || k == KeyEvent.KEYCODE_BOOKMARK || k == KeyEvent.KEYCODE_BUTTON_Y || k == KeyEvent.KEYCODE_BUTTON_X) {
+            if (down && e.getRepeatCount() == 0) {
+                if (modo == INTERACT) salirInteraccion();
+                abrirMenu();
+            }
             return true;
         }
 
@@ -509,7 +571,7 @@ public class MainActivity extends Activity {
         if (k == KeyEvent.KEYCODE_BACK) {
             if (!down || e.getRepeatCount() != 0) return true;
             if (modo == INTERACT) { salirInteraccion(); return true; }
-            if (diseno != 4) { diseno = (diseno == 1 && disenoPrevio != 1) ? disenoPrevio : 4; aplicarDiseno(); refrescarFoco(); return true; }
+            if (ampliado) { ampliado = false; aplicarDiseno(); refrescarFoco(); return true; }
             long ahora = SystemClock.uptimeMillis();
             if (ahora - ultimoAtras < 2500) { finish(); return true; }
             ultimoAtras = ahora;
@@ -524,47 +586,91 @@ public class MainActivity extends Activity {
         else if (k == KeyEvent.KEYCODE_DPAD_DOWN) dy = 1;
         if (dx != 0 || dy != 0) {
             if (down) {
-                if (modo == INTERACT) moverPuntero(dx, dy, e.getRepeatCount());
-                else if (e.getRepeatCount() == 0) moverSeleccion(dx, dy);
+                if (modo == INTERACT) {
+                    if (q[sel].esOnn()) onn[sel].mover(dx, dy);
+                    else moverPuntero(dx, dy, e.getRepeatCount());
+                } else if (e.getRepeatCount() == 0 || dy == 0) moverSeleccion(dx, dy, e.getRepeatCount() == 0);
             }
             return true;
         }
-        if (modo == INTERACT) return super.dispatchKeyEvent(e);
         return super.dispatchKeyEvent(e);
     }
 
-    void moverSeleccion(int dx, int dy) {
-        int fila = sel / 2, col = sel % 2;
-        if (diseno == 4) {
-            col = Math.max(0, Math.min(1, col + dx));
-            fila = Math.max(0, Math.min(1, fila + dy));
-            sel = fila * 2 + col;
-        } else if (diseno == 2) {
-            if (dx != 0) col = Math.max(0, Math.min(1, col + dx));
-            if (dy != 0) fila = Math.max(0, Math.min(1, fila + dy));
-            sel = fila * 2 + col;
-            aplicarDiseno();
-        } else {
-            // en pantalla completa: izquierda/derecha (o arriba/abajo) pasan de cuadro en cuadro
+    /**
+     * Mueve el cuadro elegido según la geometría real de los cuadros en pantalla.
+     * Flecha ARRIBA desde un cuadro del borde superior (donde ya no hay nada arriba) abre el menú: otra forma sin mantener nada.
+     */
+    void moverSeleccion(int dx, int dy, boolean primera) {
+        if (ampliado) {
+            if (dy < 0) { if (primera) abrirMenu(); return; }
             int paso = (dx != 0) ? dx : dy;
-            sel = (sel + paso + 4) % 4;
+            sel = (sel + paso + cantidad) % cantidad;
             aplicarDiseno();
+            tras();
+            return;
         }
+        int[] c = rect(sel);
+        int mejor = -1; float mejorPunt = 1e9f;
+        for (int i = 0; i < cantidad; i++) {
+            if (i == sel) continue;
+            int[] b = rect(i);
+            if (dx > 0 && b[0] < c[0] + c[2] - 4) continue;
+            if (dx < 0 && b[0] + b[2] > c[0] + 4) continue;
+            if (dy > 0 && b[1] < c[1] + c[3] - 4) continue;
+            if (dy < 0 && b[1] + b[3] > c[1] + 4) continue;
+            float cx = c[0] + c[2] / 2f, cy = c[1] + c[3] / 2f, bx = b[0] + b[2] / 2f, by = b[1] + b[3] / 2f;
+            float punt = dx != 0 ? Math.abs(by - cy) : Math.abs(bx - cx);
+            if (punt < mejorPunt - 1) { mejorPunt = punt; mejor = i; }
+        }
+        if (mejor < 0) {
+            if (dy < 0 && primera) abrirMenu();
+            return;
+        }
+        sel = mejor;
+        tras();
+    }
+
+    void tras() {
         if (!audioFijo) { audioIdx = sel; aplicarAudio(); }
         refrescarFoco();
         guardarEstado();
     }
 
     void okCorto() {
-        if (modo == NAV) entrarInteraccion();
-        else if (modo == INTERACT) tocar();
+        if (modo == NAV) abrirMenu();
+        else if (modo == INTERACT) {
+            if (q[sel].esOnn()) {
+                OnnView.Item it = onn[sel].activar();
+                if (it != null) abrirAppDelOnn(it);
+            } else tocar();
+        }
+    }
+
+    void abrirAppDelOnn(OnnView.Item it) {
+        try {
+            if (it.tipo == OnnView.INICIO) {
+                Intent home = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                startActivity(home);
+            } else if (it.intent != null) {
+                startActivity(it.intent);
+            }
+        } catch (Exception ex) {
+            Toast.makeText(this, "No se pudo abrir «" + it.label + "»", Toast.LENGTH_LONG).show();
+        }
     }
 
     void entrarInteraccion() {
         modo = INTERACT;
-        FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) caja[sel].getLayoutParams();
-        px = lp.leftMargin + lp.width / 2f;
-        py = lp.topMargin + lp.height / 2f;
+        if (q[sel].esOnn()) {
+            puntero.setVisibility(View.GONE);
+            onn[sel].setActivo(true);
+            refrescarFoco();
+            mostrarAyuda("Flechas: elegir app  ·  OK: abrirla a pantalla completa  ·  Atrás: volver", 6000);
+            return;
+        }
+        int[] r = rect(sel);
+        px = r[0] + r[2] / 2f;
+        py = r[1] + r[3] / 2f;
         puntero.setVisibility(View.VISIBLE);
         puntero.bringToFront();
         ponerPuntero();
@@ -575,6 +681,7 @@ public class MainActivity extends Activity {
     }
 
     void salirInteraccion() {
+        for (OnnView o : onn) o.setActivo(false);
         modo = NAV;
         puntero.setVisibility(View.GONE);
         raiz.requestFocus();
@@ -583,21 +690,21 @@ public class MainActivity extends Activity {
 
     void moverPuntero(int dx, int dy, int rep) {
         float paso = dp(Math.min(10 + rep * 3, 46));
-        FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) caja[sel].getLayoutParams();
-        float x0 = lp.leftMargin + dp(2), x1 = lp.leftMargin + lp.width - dp(4);
-        float y0 = lp.topMargin + dp(2), y1 = lp.topMargin + lp.height - dp(4);
+        int[] r = rect(sel);
+        float x0 = r[0] + dp(2), x1 = r[0] + r[2] - dp(4);
+        float y0 = r[1] + dp(2), y1 = r[1] + r[3] - dp(4);
         float nx = px + dx * paso, ny = py + dy * paso;
         int sx = 0, sy = 0;
         if (nx < x0) { sx = -1; nx = x0; } if (nx > x1) { sx = 1; nx = x1; }
         if (ny < y0) { sy = -1; ny = y0; } if (ny > y1) { sy = 1; ny = y1; }
         px = nx; py = ny;
         ponerPuntero();
-        if (sx != 0 || sy != 0) desplazar(sx, sy, lp);
+        if (sx != 0 || sy != 0) desplazar(sx, sy, r);
     }
 
-    void desplazar(int sx, int sy, FrameLayout.LayoutParams lp) {
-        float lx = px - lp.leftMargin, ly = py - lp.topMargin;
-        int dxp = sx * lp.width / 3, dyp = sy * lp.height / 3;
+    void desplazar(int sx, int sy, int[] r) {
+        float lx = px - r[0], ly = py - r[1];
+        int dxp = sx * r[2] / 3, dyp = sy * r[3] / 3;
         String js = "(function(x,y,dx,dy){var r=window.devicePixelRatio||1;x/=r;y/=r;dx/=r;dy/=r;" +
                 "var el=document.elementFromPoint(x,y);" +
                 "while(el&&el!==document.body&&el!==document.documentElement){var s=getComputedStyle(el);" +
@@ -612,8 +719,8 @@ public class MainActivity extends Activity {
     }
 
     void tocar() {
-        FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) caja[sel].getLayoutParams();
-        float lx = px - lp.leftMargin, ly = py - lp.topMargin;
+        int[] r = rect(sel);
+        float lx = px - r[0], ly = py - r[1];
         WebView w = web[sel];
         w.requestFocus();
         long t = SystemClock.uptimeMillis();
@@ -625,14 +732,13 @@ public class MainActivity extends Activity {
         h.postDelayed(() -> { w.dispatchTouchEvent(u); u.recycle(); }, 60);
         d.recycle();
         puntero.pulso();
-        // un toque dentro del cuadro también cuenta como "quiero oír esto"
         if (!audioFijo && audioIdx != sel) { audioIdx = sel; aplicarAudio(); }
     }
 
     // ------------------------------------------------------------------ menú
 
     void abrirMenu() {
-        if (modo == INTERACT) puntero.setVisibility(View.GONE);
+        if (modo == INTERACT) { for (OnnView o : onn) o.setActivo(false); puntero.setVisibility(View.GONE); }
         modo = MENU;
         refrescarFoco();
         ayuda.setVisibility(View.GONE);
@@ -645,13 +751,18 @@ public class MainActivity extends Activity {
     JSONObject estadoMenu() {
         JSONObject o = new JSONObject();
         try {
+            int[] r = rect(sel);
             o.put("sel", sel);
-            o.put("romano", ROMANO[sel]);
-            o.put("diseno", diseno);
+            o.put("etq", etiqueta(sel));
+            o.put("palabra", palabra());
+            o.put("cantidad", cantidad);
+            o.put("ampliado", ampliado);
+            o.put("lado", (r[0] + r[2] / 2 < raiz.getWidth() / 2 && !ampliado) ? "der" : (ampliado ? "der" : "izq"));
             o.put("audioFijo", audioFijo);
             o.put("audioIdx", audioIdx);
             o.put("respaldo", respaldo[sel]);
             o.put("actual", q[sel].json());
+            o.put("onnUnico", q[sel].esOnn() && contarOnnVisibles() == 1);
             JSONArray a = new JSONArray();
             for (Q x : q) a.put(x.json());
             o.put("cuadros", a);
@@ -668,8 +779,15 @@ public class MainActivity extends Activity {
 
     class PuenteMenu {
         @JavascriptInterface public void cerrar() { h.post(MainActivity.this::cerrarMenu); }
+        @JavascriptInterface public void usar() {
+            h.post(() -> { cerrarMenu(); entrarInteraccion(); });
+        }
         @JavascriptInterface public void poner(String tipo, String valor, String titulo) {
             h.post(() -> {
+                if (q[sel].esOnn() && !"onn".equals(tipo) && contarOnnVisibles() == 1) {
+                    Toast.makeText(MainActivity.this, "Siempre debe haber un cuadro con las apps del Onn. Ponlo primero en otro cuadro.", Toast.LENGTH_LONG).show();
+                    return;
+                }
                 Q nuevo = Q.nuevo(tipo, valor, titulo);
                 nuevo.zoom = q[sel].zoom;
                 q[sel] = nuevo;
@@ -678,19 +796,16 @@ public class MainActivity extends Activity {
                 cerrarMenu();
             });
         }
-        @JavascriptInterface public void diseno(int d) {
-            h.post(() -> {
-                if (d == 1 && diseno != 1) disenoPrevio = diseno;
-                diseno = (d == 1 || d == 2) ? d : 4;
-                aplicarDiseno(); cerrarMenu();
-            });
+        @JavascriptInterface public void ampliar() {
+            h.post(() -> { ampliado = !ampliado; aplicarDiseno(); cerrarMenu(); });
+        }
+        @JavascriptInterface public void cantidad(int n) {
+            h.post(() -> { ponerCantidad(n); cerrarMenu(); });
         }
         @JavascriptInterface public void audioFijo(boolean fijo) {
-            h.post(() -> {
-                audioFijo = fijo; audioIdx = sel; aplicarAudio(); guardarEstado(); cerrarMenu();
-            });
+            h.post(() -> { audioFijo = fijo; audioIdx = sel; aplicarAudio(); guardarEstado(); cerrarMenu(); });
         }
-        @JavascriptInterface public void recargar() { h.post(() -> { web[sel].reload(); cerrarMenu(); }); }
+        @JavascriptInterface public void recargar() { h.post(() -> { if (q[sel].esOnn()) { OnnView.cargarApps(MainActivity.this); } else web[sel].reload(); cerrarMenu(); }); }
         @JavascriptInterface public void atrasPagina() { h.post(() -> { if (web[sel].canGoBack()) web[sel].goBack(); cerrarMenu(); }); }
         @JavascriptInterface public void inicioCuadro() { h.post(() -> { cargar(sel); cerrarMenu(); }); }
         @JavascriptInterface public void respaldo() { h.post(() -> { abrirRespaldo(sel); cerrarMenu(); }); }
@@ -704,9 +819,9 @@ public class MainActivity extends Activity {
         }
         @JavascriptInterface public void cambiarCuadro(int i) {
             h.post(() -> {
-                if (i < 0 || i > 3) return;
+                if (i < 0 || i >= cantidad) return;
                 sel = i;
-                if (diseno != 4) aplicarDiseno();
+                if (ampliado) aplicarDiseno();
                 if (!audioFijo) { audioIdx = sel; aplicarAudio(); }
                 refrescarFoco();
                 menu.evaluateJavascript("ui.abrir(" + estadoMenu().toString() + ")", null);
@@ -715,14 +830,36 @@ public class MainActivity extends Activity {
         @JavascriptInterface public void avisar(String t) { h.post(() -> Toast.makeText(MainActivity.this, t, Toast.LENGTH_LONG).show()); }
     }
 
+    /** Pantalla de inicio: elegir 2, 3 o 4 cuadros. */
+    class PuenteInicio {
+        @JavascriptInterface public void elegir(int n) {
+            h.post(() -> {
+                inicio.setVisibility(View.GONE);
+                modo = NAV;
+                cantidad = (n == 2 || n == 3) ? n : 4;
+                configurado = true;
+                ampliado = false;
+                sel = Math.min(sel, cantidad - 1);
+                asegurarOnn();
+                for (int i = 0; i < 4; i++) if (i >= cantidad) descargar(i);
+                for (int i = 0; i < cantidad; i++) cargar(i);
+                aplicarDiseno();
+                raiz.requestFocus();
+                refrescarFoco();
+                guardarEstado();
+                mostrarAyuda("Flechas: elegir cuadro  ·  OK: cambiar lo que se ve  ·  Flecha ▲ en el borde de arriba: menú", 8000);
+            });
+        }
+        @JavascriptInterface public void salir() { h.post(MainActivity.this::finish); }
+    }
+
     class PuenteCuadro {
         final int i;
         PuenteCuadro(int i) { this.i = i; }
-        /** Lo llama player.html cuando YouTube no deja insertar el video. */
         @JavascriptInterface public void noInsertable(String codigo) {
             h.post(() -> {
                 if (!"yt".equals(q[i].tipo) || respaldo[i]) return;
-                Toast.makeText(MainActivity.this, "Cuadro " + ROMANO[i] + ": este video no deja insertarse (" + codigo + "). Lo abro en YouTube móvil.", Toast.LENGTH_LONG).show();
+                Toast.makeText(MainActivity.this, "Cuadro " + etiqueta(i) + ": este video no deja insertarse (" + codigo + "). Lo abro en YouTube móvil.", Toast.LENGTH_LONG).show();
                 abrirRespaldo(i);
             });
         }
@@ -737,32 +874,35 @@ public class MainActivity extends Activity {
         try {
             if (s != null) {
                 JSONObject o = new JSONObject(s);
-                diseno = o.optInt("diseno", 4);
-                disenoPrevio = o.optInt("disenoPrevio", 4);
+                configurado = o.has("cantidad");           // los datos de la versión 1 no traían la cantidad
+                cantidad = o.optInt("cantidad", 4);
+                if (cantidad < 2 || cantidad > 4) cantidad = 4;
                 sel = o.optInt("sel", 0);
+                if (sel >= cantidad) sel = 0;
                 audioFijo = o.optBoolean("audioFijo", false);
                 audioIdx = o.optInt("audioIdx", sel);
                 JSONArray a = o.getJSONArray("cuadros");
                 for (int i = 0; i < 4; i++) q[i] = Q.de(a.getJSONObject(i));
+                asegurarOnn();
                 return;
             }
         } catch (Exception ignored) {}
-        q[0] = Q.nuevo("yt", "live:UC2Xq2PK-got3Rtz9ZJ32hLQ", "Noticias Caracol en vivo");
-        q[1] = Q.nuevo("asset", "reloj.html", "Reloj");
+        q[0] = Q.nuevo("onn", "onn", "Apps del Onn");
+        q[1] = Q.nuevo("yt", "live:UC2Xq2PK-got3Rtz9ZJ32hLQ", "Noticias Caracol en vivo");
         q[2] = Q.nuevo("asset", "clima.html", "Clima en Bogotá");
         q[3] = Q.nuevo("web", "https://ebg-group457.github.io/lista-mercado/", "Mercar");
-        sel = 0; audioIdx = 0; diseno = 4;
+        sel = 0; audioIdx = 0; cantidad = 4; configurado = false;
     }
 
     void guardarEstado() {
         try {
             JSONObject o = new JSONObject();
-            o.put("diseno", diseno); o.put("disenoPrevio", disenoPrevio); o.put("sel", sel);
+            o.put("cantidad", cantidad); o.put("sel", sel);
             o.put("audioFijo", audioFijo); o.put("audioIdx", audioIdx);
             JSONArray a = new JSONArray();
             for (Q x : q) a.put(x.json());
             o.put("cuadros", a);
-            getSharedPreferences("cuadrantes", Context.MODE_PRIVATE).edit().putString("estado", o.toString()).apply();
+            if (configurado) getSharedPreferences("cuadrantes", Context.MODE_PRIVATE).edit().putString("estado", o.toString()).apply();
         } catch (Exception ignored) {}
     }
 
@@ -801,7 +941,7 @@ public class MainActivity extends Activity {
         }
         void pulso() { pulso = 1f; invalidate(); postDelayed(() -> { pulso = 0f; invalidate(); }, 180); }
         @Override protected void onDraw(Canvas c) {
-            float w = getWidth(), hh = getHeight(), s = w / 30f;
+            float w = getWidth(), s = w / 30f;
             borde.setStrokeWidth(2.4f * s);
             anillo.setStrokeWidth(3f * s);
             flecha.reset();

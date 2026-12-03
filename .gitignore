@@ -7,3 +7,5 @@ Cuadrantes.apk
 probar_audio.mjs
 eval_cdp.mjs
 *.idsig
+investigacion/lab/*.apk
+investigacion/lab/salida/

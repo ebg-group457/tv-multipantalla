@@ -45,24 +45,33 @@ h2{margin:1.25rem 0 .6rem;font:600 1rem/1 Barlow;letter-spacing:.28em;text-trans
 footer{padding-top:.9rem;font:600 1.1rem Barlow;color:var(--gris);display:flex;gap:1.6rem}
 footer b{color:var(--papel);border:.12rem solid #3a3f48;border-radius:.3rem;padding:0 .45rem;margin-right:.35rem;font-weight:600}
 .oculto{display:none!important}
+.principal .f{min-height:4.6rem;font-size:1.55rem}
+.principal .f.uso{background:var(--verde);color:var(--tinta)}
+.principal .f.uso.on{background:var(--papel)}
+.dis.d3{grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr}.dis.d3 i:first-child{grid-row:1/3}
+.plano.p2{grid-template-rows:4.3rem}.plano.p3 .c:first-child{grid-row:1/3;height:4.3rem;line-height:4.3rem}
 </style></head><body>
 <div id="velo"></div>
 <aside id="panel" class="der">
  <header>
   <div class="plano" id="plano"></div>
-  <div><h1>Cuadrante <span id="rom">II</span></h1><div id="ahora">Ahora: <b>—</b></div></div>
+  <div><h1><span id="pal">Cuadrante</span> <span id="rom">II</span></h1><div id="ahora">Ahora: <b>—</b></div></div>
  </header>
  <div id="scroll"><div id="inner">
+  <div class="fila principal">
+   <button class="f uso" data-k="usar" id="busar">Usar este cuadro</button>
+   <button class="f" data-k="ampliar" id="bampliar">Ampliar a pantalla completa</button>
+  </div>
   <h2>Poner aquí</h2>
   <div class="rej" id="presets"></div>
   <h2>Buscar o abrir</h2>
   <div class="campo"><label class="f" data-k="buscar"><span class="g" style="background:#E62117"><svg viewBox="0 0 24 24"><path d="M9 7l8 5-8 5z" fill="#fff"/></svg></span><input id="qyt" placeholder="Buscar en YouTube…" enterkeyhint="search"></label></div>
   <div class="campo"><label class="f" data-k="enlace"><span class="g" style="background:#2E6E5A">www</span><input id="qurl" placeholder="Pegar enlace de YouTube o dirección web…" enterkeyhint="go" inputmode="url"></label></div>
-  <h2>Vista</h2>
+  <h2>Cuadros en pantalla</h2>
   <div class="fila" id="vista">
-   <button class="f" data-k="d1"><span class="dis d1"><i></i></span>Solo este</button>
-   <button class="f" data-k="d2"><span class="dis d2"><i></i><i></i></span>Dos lado a lado</button>
-   <button class="f" data-k="d4"><span class="dis d4"><i></i><i></i><i></i><i></i></span>Los cuatro</button>
+   <button class="f" data-k="c2"><span class="dis d2"><i></i><i></i></span>2</button>
+   <button class="f" data-k="c3"><span class="dis d3"><i></i><i></i><i></i></span>3</button>
+   <button class="f" data-k="c4"><span class="dis d4"><i></i><i></i><i></i><i></i></span>4</button>
   </div>
   <h2>Sonido</h2>
   <div class="fila">
@@ -70,21 +79,23 @@ footer b{color:var(--papel);border:.12rem solid #3a3f48;border-radius:.3rem;padd
    <button class="f" data-k="afijo">Siempre de este cuadro</button>
   </div>
   <h2>Este cuadro</h2>
-  <div class="fila">
+  <div class="fila" id="filaweb">
    <button class="f" data-k="atras">◀ Página anterior</button>
    <button class="f" data-k="recargar">Recargar</button>
    <button class="f" data-k="inicio">Volver al inicio</button>
   </div>
-  <div class="fila" style="margin-top:.55rem">
+  <div class="fila" style="margin-top:.55rem" id="filaweb2">
    <button class="f" data-k="zmenos">Letra −</button>
    <button class="f" data-k="zmas">Letra + <span class="sub" id="zv" style="margin:0 0 0 .5rem">100%</span></button>
    <button class="f" data-k="respaldo" id="bresp">Abrir en YouTube móvil</button>
   </div>
+  <div class="fila" style="margin-top:.55rem;display:none" id="filaonn"><button class="f" data-k="recargar">Actualizar la lista de apps</button></div>
  </div></div>
- <footer><span><b>Atrás</b>cerrar</span><span><b>OK</b>elegir</span><span>Ojo: el cambio se aplica al cuadro <span id="rom2" style="color:var(--ambar)">II</span></span></footer>
+ <footer><span><b>Atrás</b>cerrar</span><span><b>OK</b>elegir</span><span>El cambio es para el cuadro <span id="rom2" style="color:var(--ambar)">II</span></span></footer>
 </aside>
 <script>
 var PRE=[
+ {t:'onn',v:'onn',n:'Apps del Onn',s:'Las apps de tu televisor',g:'onn',c:'#2E6E5A'},
  {t:'web',v:'https://ebg-group457.github.io/lista-mercado/',n:'Mercar',s:'Lista del mercado',g:'M',c:'#B5452F'},
  {t:'web',v:'https://m.youtube.com/',n:'YouTube',s:'Explorar y buscar',g:'yt',c:'#E62117'},
  {t:'yt',v:'live:UC2Xq2PK-got3Rtz9ZJ32hLQ',n:'Noticias Caracol',s:'En vivo',g:'NC',c:'#1F5FB5'},
@@ -94,9 +105,10 @@ var PRE=[
  {t:'asset',v:'clima.html',n:'Clima en Bogotá',s:'Ahora y próximas horas',g:'sol',c:'#30343C'},
  {t:'asset',v:'reloj.html',n:'Reloj',s:'Hora grande',g:'12',c:'#30343C'}
 ];
-var ROM=['II','I','III','IV'], E=null, on=null;
-var A=window.App||{cerrar:function(){},poner:function(){},diseno:function(){},audioFijo:function(){},recargar:function(){},atrasPagina:function(){},inicioCuadro:function(){},respaldo:function(){},zoom:function(){},cambiarCuadro:function(){},avisar:function(){}};
+var ROM=['II','I','III','IV'], E=null, on=null, t0=0;
+var A=window.App||{usar:function(){},ampliar:function(){},cantidad:function(){},cerrar:function(){},poner:function(){},diseno:function(){},audioFijo:function(){},recargar:function(){},atrasPagina:function(){},inicioCuadro:function(){},respaldo:function(){},zoom:function(){},cambiarCuadro:function(){},avisar:function(){}};
 function glifo(p){
+ if(p.g==='onn')return'<span class="g" style="background:'+p.c+'"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="8" height="8" rx="1.5" fill="#fff"/><rect x="13" y="3" width="8" height="8" rx="1.5" fill="#fff"/><rect x="3" y="13" width="8" height="8" rx="1.5" fill="#fff"/><rect x="13" y="13" width="8" height="8" rx="1.5" fill="#FFB020"/></svg></span>';
  if(p.g==='yt')return'<span class="g" style="background:'+p.c+'"><svg viewBox="0 0 24 24"><path d="M9 7l8 5-8 5z" fill="#fff"/></svg></span>';
  if(p.g==='sol')return'<span class="g" style="background:'+p.c+'"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.5" fill="#FFB020"/><g stroke="#FFB020" stroke-width="2" stroke-linecap="round"><path d="M12 2.5v2.4M12 19.1v2.4M2.5 12h2.4M19.1 12h2.4M5.3 5.3l1.7 1.7M17 17l1.7 1.7M5.3 18.7L7 17M17 7l1.7-1.7"/></g></svg></span>';
  return'<span class="g" style="background:'+p.c+'">'+p.g+'</span>';}
@@ -135,10 +147,12 @@ function activar(e){
  if(k==='buscar'||k==='enlace'){var i=e.querySelector('input');if(document.activeElement===i){enviar(i)}else{i.focus()}return}
  if(k[0]==='p'&&k.length<=3&&!isNaN(+k.slice(1))){var p=PRE[+k.slice(1)];A.poner(p.t,p.v,p.n+(p.s==='En vivo'?' en vivo':''));return}
  if(k[0]==='q'){A.cambiarCuadro(+k.slice(1));return}
- ({d1:function(){A.diseno(1)},d2:function(){A.diseno(2)},d4:function(){A.diseno(4)},asigue:function(){A.audioFijo(false)},afijo:function(){A.audioFijo(true)},
+ ({usar:function(){A.usar()},ampliar:function(){A.ampliar()},c2:function(){A.cantidad(2)},c3:function(){A.cantidad(3)},c4:function(){A.cantidad(4)},asigue:function(){A.audioFijo(false)},afijo:function(){A.audioFijo(true)},
    atras:function(){A.atrasPagina()},recargar:function(){A.recargar()},inicio:function(){A.inicioCuadro()},zmenos:function(){A.zoom(-10)},zmas:function(){A.zoom(10)},respaldo:function(){A.respaldo()}}[k]||function(){})();}
 document.addEventListener('keydown',function(ev){
  var k=ev.key,ae=document.activeElement,enInput=ae&&ae.tagName==='INPUT';
+ if(ev.repeat&&(k==='Enter'||k===' ')){ev.preventDefault();return}
+ if((k==='Enter'||k===' ')&&Date.now()-t0<450){ev.preventDefault();return}
  if(enInput){
   if(k==='Enter'){ev.preventDefault();if(!enviar(ae))ae.blur();return}
   if(k==='ArrowUp'||k==='ArrowDown'){ae.blur();}else return;
@@ -147,21 +161,31 @@ document.addEventListener('keydown',function(ev){
  else if(k==='Enter'||k===' '){if(on)activar(on)}else return;
  ev.preventDefault();},true);
 var ui={
- abrir:function(e){E=e;
-  var p=document.getElementById('panel');p.className=(e.sel%2===0)?'der':'izq';
-  document.getElementById('rom').textContent=e.romano;document.getElementById('rom2').textContent=e.romano;
+ abrir:function(e){E=e;t0=Date.now();
+  var p=document.getElementById('panel');p.className=e.lado;
+  var etq=e.etq;document.getElementById('rom').textContent=etq;document.getElementById('rom2').textContent=etq;document.getElementById('pal').textContent=e.palabra;
   var a=e.actual;document.getElementById('ahora').innerHTML='Ahora: <b>'+(a.titulo||a.valor).replace(/</g,'&lt;')+'</b>';
-  var orden=[1,0,2,3];
-  document.getElementById('plano').innerHTML=[0,1,2,3].map(function(i){return'<button class="c f'+(i===e.sel?' yo':'')+'" data-k="q'+i+'" style="min-height:0;padding:0;justify-content:center;font-size:.95rem">'+ROM[i]+'</button>'}).join('');
-  document.getElementById('bresp').classList.toggle('oculto',a.tipo!=='yt');
-  ['d1','d2','d4'].forEach(function(k){document.querySelector('[data-k='+k+']').classList.toggle('activo','d'+e.diseno===k)});
+  var pl=document.getElementById('plano');pl.className='plano p'+e.cantidad;
+  var nombres=e.cantidad===4?ROM:['1','2','3','4'];
+  var celdas=[];for(var i=0;i<e.cantidad;i++){celdas.push('<button class="c f'+(i===e.sel?' yo':'')+'" data-k="q'+i+'" style="min-height:0;padding:0;justify-content:center;font-size:.95rem">'+nombres[i]+'</button>')}
+  pl.innerHTML=celdas.join('');
+  if(e.cantidad===2)pl.style.gridTemplateColumns='3.1rem 3.1rem',pl.style.gridTemplateRows='4.3rem';else if(e.cantidad===3)pl.style.gridTemplateRows='2rem 2rem';
+  var esOnn=a.tipo==='onn',esYt=a.tipo==='yt';
+  document.getElementById('busar').textContent=esOnn?'Elegir una app del Onn':'Usar este cuadro';
+  document.getElementById('bampliar').textContent=e.ampliado?'Volver a ver todos':'Ampliar a pantalla completa';
+  document.getElementById('bresp').classList.toggle('oculto',!esYt);
+  document.getElementById('filaweb').style.display=esOnn?'none':'flex';
+  document.getElementById('filaweb2').style.display=esOnn?'none':'flex';
+  document.getElementById('filaonn').style.display=esOnn?'flex':'none';
+  ['c2','c3','c4'].forEach(function(k){document.querySelector('[data-k='+k+']').classList.toggle('activo','c'+e.cantidad===k)});
   document.querySelector('[data-k=asigue]').classList.toggle('activo',!e.audioFijo);
   document.querySelector('[data-k=afijo]').classList.toggle('activo',e.audioFijo&&e.audioIdx===e.sel);
   ui.zoom(a.zoom||100);
   var idx=PRE.findIndex(function(x){return x.v===a.valor});
   document.querySelectorAll('#presets .f').forEach(function(b,i){b.classList.toggle('activo',i===idx)});
   document.getElementById('inner').style.marginTop='0px';
-  document.querySelectorAll('.on').forEach(function(x){x.classList.remove('on')});on=null;foco(document.querySelector('[data-k=p0]'));
+  document.querySelectorAll('.on').forEach(function(x){x.classList.remove('on')});on=null;
+  setTimeout(function(){document.getElementById('inner').style.marginTop='0px';foco(document.querySelector('[data-k=usar]'))},90);
  },
  zoom:function(z){document.getElementById('zv').textContent=z+'%'},
  atras:function(){var ae=document.activeElement;if(ae&&ae.tagName==='INPUT'){ae.blur();return}A.cerrar()}
