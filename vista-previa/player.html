@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+html,body{margin:0;height:100%;background:#000;overflow:hidden}
+#p{position:absolute;inset:0;width:100%;height:100%;border:0}
+#msg{position:absolute;left:0;right:0;bottom:0;padding:4vh 4vw;font:600 4.2vh/1.3 sans-serif;color:#F3EEE4;
+background:linear-gradient(transparent,rgba(0,0,0,.85));display:none}
+</style></head>
+<body><div id="p"></div><div id="msg"></div>
+<script>
+var _u=new URLSearchParams(location.search),VIDEO=_u.get("v"),CANAL=_u.get("c")||"",mudo=_u.get("m")==="1", player=null, listo=false;
+function aviso(t){var m=document.getElementById('msg');m.textContent=t;m.style.display='block';}
+var pausaUsuario=false,desmuteo=0;
+window.mpSetMuted=function(m){mudo=m;if(!player||!listo)return;try{
+  if(m){if(!player.isMuted())player.mute();return}
+  if(player.isMuted()){player.unMute();player.setVolume(100);desmuteo=Date.now();}
+  // Al quitar el silencio sin un toque, el navegador a veces pausa el video: lo reanudamos.
+  if(player.getPlayerState()===2&&!pausaUsuario&&Date.now()-desmuteo<5000)player.playVideo();
+}catch(e){}};
+window.mpToggle=function(){if(!player||!listo)return;var s=player.getPlayerState();if(s===1){pausaUsuario=true;player.pauseVideo()}else{pausaUsuario=false;player.playVideo()}};
+function onYouTubeIframeAPIReady(){
+  var pv={autoplay:1,playsinline:1,rel:0,modestbranding:1,iv_load_policy:3,fs:0,hl:'es',cc_lang_pref:'es',origin:location.origin};
+  if(CANAL){pv.channel=CANAL;}
+  player=new YT.Player('p',{width:'100%',height:'100%',videoId:VIDEO,playerVars:pv,
+    events:{
+      onReady:function(e){listo=true;try{window.Cuadro&&(mudo=!Cuadro.debeSonar());}catch(x){}
+        window.mpSetMuted(mudo);e.target.playVideo();},
+      onError:function(e){
+        var c=String(e.data);
+        aviso(c==='100'?'No hay transmisión en vivo ahora mismo.':'YouTube no deja ver este video aquí ('+c+').');
+        if(window.Cuadro&&(c==='101'||c==='150'||c==='152'||c==='153'||c==='100'||c==='2')){setTimeout(function(){Cuadro.noInsertable(c);},1500);}
+      }}});
+}
+setTimeout(function(){if(!listo)aviso('El reproductor tarda en cargar. Mantén OK y elige «Abrir en YouTube móvil».');},20000);
+var s=document.createElement('script');s.src='https://www.youtube.com/iframe_api';
+s.onerror=function(){aviso('Sin conexión con YouTube.');};document.head.appendChild(s);
+</script></body></html>

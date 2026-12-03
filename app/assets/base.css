@@ -1,0 +1,8 @@
+@font-face{font-family:Barlow;font-weight:500;src:url(fonts/Barlow-Medium.ttf)}
+@font-face{font-family:Barlow;font-weight:600;src:url(fonts/Barlow-SemiBold.ttf)}
+@font-face{font-family:Barlow;font-weight:700;src:url(fonts/Barlow-Bold.ttf)}
+@font-face{font-family:BarlowC;font-weight:500;src:url(fonts/BarlowCondensed-Medium.ttf)}
+@font-face{font-family:BarlowC;font-weight:600;src:url(fonts/BarlowCondensed-SemiBold.ttf)}
+:root{--tinta:#111317;--tinta2:#1A1D23;--papel:#F3EEE4;--gris:#9AA0A6;--ambar:#FFB020;--verde:#3DDC97;--lluvia:#6FB7FF}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--tinta);color:var(--papel);font-family:Barlow,sans-serif;overflow:hidden;-webkit-font-smoothing:antialiased}

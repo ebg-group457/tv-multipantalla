@@ -1,0 +1,56 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="base.css">
+<style>
+body{padding:6vmin 6vw;display:flex;flex-direction:column}
+#cont{flex:1;display:flex;flex-direction:column}
+.top{display:flex;justify-content:space-between;align-items:baseline}
+.lugar{font:600 4.6vmin/1 Barlow;letter-spacing:.32em;text-transform:uppercase;color:var(--gris)}
+#act{font:600 3.6vmin Barlow;color:var(--gris)}
+.ahora{display:flex;align-items:center;gap:4vmin;margin-top:3vmin}
+#ico{width:24vmin;height:24vmin;flex:none}
+#t{font:500 30vmin/.8 BarlowC}
+#t sup{font-size:.42em;vertical-align:.95em;color:var(--ambar)}
+.desc{display:flex;flex-direction:column;gap:1.4vmin}
+#d{font:700 6.6vmin/1.05 Barlow}
+#mm{font:600 4.4vmin Barlow;color:var(--gris)}
+#mm b{color:var(--papel);font-weight:600}
+#det{font:600 4vmin Barlow;color:var(--gris);margin-top:2.6vmin}
+#det b{color:var(--papel)}
+.horas{margin-top:auto;display:grid;grid-template-columns:repeat(6,1fr);border-top:.4vmin solid #2A2E36;padding-top:2.4vmin}
+.h{display:flex;flex-direction:column;align-items:center;gap:.8vmin}
+.h .hr{font:600 3.6vmin Barlow;color:var(--gris)}
+.h svg{width:8vmin;height:8vmin}
+.h .tt{font:600 5vmin/1 BarlowC}
+.h .pp{font:600 3.3vmin Barlow;color:var(--lluvia)}
+.err{color:var(--gris);font:600 4.6vmin Barlow;margin-top:6vmin}
+</style></head><body>
+<div class="top"><div class="lugar">Bogotá · clima</div><div id="act"></div></div>
+<div id="cont"><div class="err">Cargando el clima…</div></div>
+<script>
+var URL_='https://api.open-meteo.com/v1/forecast?latitude=4.711&longitude=-74.0721&current=temperature_2m,apparent_temperature,relative_humidity_2m,precipitation,weather_code,is_day,wind_speed_10m&hourly=temperature_2m,precipitation_probability,weather_code,is_day&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=America%2FBogota&forecast_days=2';
+function texto(c){var m={0:'Despejado',1:'Casi despejado',2:'Parcialmente nublado',3:'Nublado',45:'Neblina',48:'Neblina con escarcha',51:'Llovizna suave',53:'Llovizna',55:'Llovizna fuerte',56:'Llovizna helada',57:'Llovizna helada',61:'Lluvia suave',63:'Lluvia',65:'Lluvia fuerte',66:'Lluvia helada',67:'Lluvia helada',71:'Nieve',73:'Nieve',75:'Nieve',77:'Granizo menudo',80:'Chubascos',81:'Chubascos',82:'Aguacero',85:'Nieve',86:'Nieve',95:'Tormenta eléctrica',96:'Tormenta con granizo',99:'Tormenta con granizo'};return m[c]||'—'}
+function tipo(c){if(c<=1)return'sol';if(c==2)return'parcial';if(c==3)return'nube';if(c==45||c==48)return'niebla';if(c>=95)return'tormenta';return'lluvia'}
+function icono(c,dia){var t=tipo(c),A='#FFB020',P='#F3EEE4',G='#9AA0A6',L='#6FB7FF',s='<svg viewBox="0 0 64 64" fill="none" stroke-linecap="round" stroke-linejoin="round">';
+ var sol=dia?'<circle cx="24" cy="24" r="10" fill="'+A+'"/>'+[0,45,90,135,180,225,270,315].map(function(a){var r=a*Math.PI/180;return'<line x1="'+(24+15*Math.cos(r))+'" y1="'+(24+15*Math.sin(r))+'" x2="'+(24+20*Math.cos(r))+'" y2="'+(24+20*Math.sin(r))+'" stroke="'+A+'" stroke-width="3.5"/>'}).join(''):'<path d="M30 10a14 14 0 1 0 12 20 11 11 0 0 1-12-20z" fill="'+A+'"/>';
+ var nube=function(col){return'<path d="M18 50h30a10 10 0 0 0 0-20 14 14 0 0 0-27-3 11.5 11.5 0 0 0-3 23z" fill="'+col+'"/>'};
+ if(t=='sol')return s+(dia?'<g transform="translate(8 8)">'+sol+'</g>':'<g transform="translate(6 6)">'+sol+'</g>')+'</svg>';
+ if(t=='parcial')return s+sol+nube(P)+'</svg>';
+ if(t=='nube')return s+nube(G)+'</svg>';
+ if(t=='niebla')return s+[22,32,42].map(function(y,i){return'<line x1="'+(10+i*4)+'" y1="'+y+'" x2="'+(54-i*4)+'" y2="'+y+'" stroke="'+G+'" stroke-width="4"/>'}).join('')+'</svg>';
+ var g=s+'<g transform="translate(0 -8)">'+nube(P)+'</g>';
+ if(t=='tormenta')return g+'<path d="M34 44l-6 10h7l-4 9" stroke="'+A+'" stroke-width="3.5"/></svg>';
+ return g+[20,32,44].map(function(x){return'<line x1="'+x+'" y1="48" x2="'+(x-4)+'" y2="58" stroke="'+L+'" stroke-width="3.5"/>'}).join('')+'</svg>';}
+function hora(s){var h=+s.slice(11,13);return (h%12||12)+(h<12?' a. m.':' p. m.')}
+function pintar(j){
+ var c=j.current,d=j.daily,hh=j.hourly,ahora=c.time.slice(0,13),i0=hh.time.findIndex(function(t){return t.slice(0,13)>=ahora});
+ var hs='';for(var k=1;k<=6;k++){var i=i0+k;if(i>=hh.time.length)break;hs+='<div class="h"><div class="hr">'+hora(hh.time[i])+'</div>'+icono(hh.weather_code[i],hh.is_day[i])+'<div class="tt">'+Math.round(hh.temperature_2m[i])+'°</div><div class="pp">'+(hh.precipitation_probability[i]||0)+'%</div></div>'}
+ document.getElementById('cont').innerHTML='<div class="ahora"><div id="ico">'+icono(c.weather_code,c.is_day)+'</div><div id="t">'+Math.round(c.temperature_2m)+'<sup>°C</sup></div><div class="desc"><div id="d">'+texto(c.weather_code)+'</div><div id="mm">Hoy <b>'+Math.round(d.temperature_2m_max[0])+'°</b> / '+Math.round(d.temperature_2m_min[0])+'°</div></div></div>'
+ +'<div id="det">Sensación <b>'+Math.round(c.apparent_temperature)+'°</b> · Humedad <b>'+c.relative_humidity_2m+'%</b> · Viento <b>'+Math.round(c.wind_speed_10m)+' km/h</b> · Lluvia hoy <b>'+(d.precipitation_probability_max[0]||0)+'%</b></div>'
+ +'<div class="horas">'+hs+'</div>';
+ document.getElementById('act').textContent='actualizado '+hora(c.time).replace(' ',':'+c.time.slice(14,16)+' ');
+}
+function cargar(){fetch(URL_).then(function(r){return r.json()}).then(function(j){
+  pintar(j)}).catch(function(){document.getElementById('cont').innerHTML='<div class="err">Sin conexión. Reintento en un minuto.</div>';setTimeout(cargar,60000)})}
+cargar();setInterval(cargar,15*60000);
+</script></body></html>

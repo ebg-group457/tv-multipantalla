@@ -1,0 +1,21 @@
+<!doctype html><html><body><pre id="o"></pre><div id="c"></div>
+<script>
+var casos=[
+ ['Caracol canal live_stream',{videoId:'live_stream',playerVars:{channel:'UC2Xq2PK-got3Rtz9ZJ32hLQ'}}],
+ ['Caracol video en vivo MYZi0THS3B0',{videoId:'MYZi0THS3B0'}],
+ ['RCN canal live_stream',{videoId:'live_stream',playerVars:{channel:'UCnr6pbeXJmkNQJ9PSYle7QQ'}}],
+ ['RCN video 27K7y7Ejw1o',{videoId:'27K7y7Ejw1o'}],
+ ['NTN24 canal live_stream',{videoId:'live_stream',playerVars:{channel:'UCEJs1fTF3KszRJGxJY14VrA'}}],
+ ['NTN24 video jwPDuxta-p0',{videoId:'jwPDuxta-p0'}],
+ ['Despacito kJQP7kiw5Fk',{videoId:'kJQP7kiw5Fk'}],
+ ['Rick Astley dQw4w9WgXcQ',{videoId:'dQw4w9WgXcQ'}],
+ ['Karol G Provenza ca48oMV59LU',{videoId:'ca48oMV59LU'}],
+ ['Shakira BZRB 53 2eqh3yt4yAs?',{videoId:'CocEMWdc7Ck'}]
+];
+var o=document.getElementById('o');function log(t){o.textContent+=t+'\n'}
+function onYouTubeIframeAPIReady(){casos.forEach(function(c,i){var d=document.createElement('div');d.id='p'+i;document.getElementById('c').appendChild(d);
+ var cfg=c[1];cfg.width=320;cfg.height=180;cfg.playerVars=Object.assign({autoplay:1,mute:1,origin:location.origin},cfg.playerVars||{});
+ cfg.events={onReady:function(e){log(c[0]+': LISTO')},onError:function(e){log(c[0]+': ERROR '+e.data)},onStateChange:function(e){if(e.data===1)log(c[0]+': REPRODUCIENDO')}};
+ new YT.Player('p'+i,cfg)})}
+var s=document.createElement('script');s.src='https://www.youtube.com/iframe_api';document.head.appendChild(s);
+</script></body></html>

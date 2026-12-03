@@ -1,0 +1,36 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="base.css">
+<style>
+body{display:flex;flex-direction:column;justify-content:center;padding:0 7vw;position:relative}
+.lugar{font:600 4.6vmin/1 Barlow;letter-spacing:.32em;text-transform:uppercase;color:var(--gris)}
+.hora{display:flex;align-items:flex-end;gap:2.4vmin;margin:2vmin 0 1vmin}
+#hm{font:500 38vmin/.82 BarlowC;letter-spacing:-.01em;font-variant-numeric:tabular-nums}
+.lado{display:flex;flex-direction:column;gap:1.6vmin;padding-bottom:3.2vmin}
+#ap{font:700 7.5vmin/1 Barlow;color:var(--ambar)}
+#ss{font:600 6vmin/1 BarlowC;color:var(--gris);font-variant-numeric:tabular-nums}
+#fecha{font:600 7vmin/1.1 Barlow;margin-top:2.6vmin}
+#fecha b{color:var(--ambar);font-weight:600}
+.dia{position:absolute;left:7vw;right:7vw;bottom:7vmin;height:1.1vmin;background:#2A2E36;border-radius:1vmin}
+.dia i{position:absolute;top:-1.1vmin;width:3.3vmin;height:3.3vmin;margin-left:-1.65vmin;border-radius:50%;background:var(--ambar);box-shadow:0 0 0 .8vmin var(--tinta)}
+.dia span{position:absolute;top:2.6vmin;font:600 3.4vmin Barlow;color:var(--gris)}
+</style></head><body>
+<div class="lugar">Bogotá · Colombia</div>
+<div class="hora"><div id="hm">--:--</div><div class="lado"><div id="ap"></div><div id="ss"></div></div></div>
+<div id="fecha"></div>
+<div class="dia"><i id="pt"></i><span style="left:0">medianoche</span><span style="left:50%;transform:translateX(-50%)">mediodía</span><span style="right:0">medianoche</span></div>
+<script>
+var Z='America/Bogota';
+function parte(d,o){return new Intl.DateTimeFormat('es-CO',Object.assign({timeZone:Z},o)).formatToParts(d)}
+function tic(){
+  var d=new Date(),p={};parte(d,{hour:'numeric',minute:'2-digit',second:'2-digit',hour12:false}).forEach(function(x){p[x.type]=x.value});
+  var H=+p.hour%24,M=p.minute,S=p.second,h12=H%12||12;
+  document.getElementById('hm').textContent=h12+':'+M;
+  document.getElementById('ap').textContent=H<12?'a. m.':'p. m.';
+  document.getElementById('ss').textContent=':'+S;
+  var f=new Intl.DateTimeFormat('es-CO',{timeZone:Z,weekday:'long',day:'numeric',month:'long'}).format(d).replace(',','');
+  var w=f.split(' ');document.getElementById('fecha').innerHTML='<b>'+w[0]+'</b> '+w.slice(1).join(' ');
+  document.getElementById('pt').style.left=((H*3600+(+M)*60+(+S))/864)+'%';
+}
+tic();setInterval(tic,1000);
+</script></body></html>

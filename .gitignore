@@ -1,0 +1,9 @@
+salida/
+avd/
+firma/
+capturas_descartadas/
+*.log
+Cuadrantes.apk
+probar_audio.mjs
+eval_cdp.mjs
+*.idsig
